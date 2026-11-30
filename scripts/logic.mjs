@@ -244,6 +244,17 @@ function names(key) {
 function stepOf(item) { return Number(item.system?.step?.value ?? 1) || 1; }
 const ROMAN = ["", "I", "II", "III", "IV"];
 
+/** Schicksalspunkte wie auf dem DSA5-Bogen: Maximum = Grundwert + Modifikatoren (z. B. −1 je Stufe Pech),
+ *  der gespeicherte Wert kann darüber liegen und zählt dann nur bis zum Maximum. */
+export function fateMax(actor) {
+  const fp = actor?.system?.status?.fatePoints ?? {};
+  const max = Number(fp.max);
+  return Number.isFinite(max) ? Math.max(0, max) : Math.max(0, Number(fp.current ?? 0) + Number(fp.modifier ?? 0));
+}
+export function fateValue(actor) {
+  return Math.max(0, Math.min(Number(actor?.system?.status?.fatePoints?.value ?? 0), fateMax(actor)));
+}
+
 export function heroProfile(actor) {
   const p = { id: actor.id, name: actor.name, img: actor.img, luck: 0, sense: false, magnet: false, leader: false, tags: [] };
   const glueck = names("ausgrabungNamesLuck"), pech = names("ausgrabungNamesBadLuck"), magnet = names("ausgrabungNamesMagnet");
@@ -264,9 +275,8 @@ export function heroProfile(actor) {
       p.sense = true; p.tags.push({ text: it.name, cls: "neu" });
     }
   }
-  const fp = actor.system?.status?.fatePoints ?? {};
-  p.schip = Number(fp.value ?? 0);
-  p.schipMax = Number(fp.max ?? Math.max(p.schip, Number(fp.current ?? 0) + Number(fp.modifier ?? 0)));
+  p.schip = fateValue(actor);
+  p.schipMax = fateMax(actor);
   return p;
 }
 
@@ -544,8 +554,7 @@ export async function gmReroll(scene, { digId, actorId, d20 }) {
   if (state.test?.active) {
     state.test.schipUsed[actorId] = (state.test.schipUsed[actorId] ?? 0) + 1;
   } else {
-    const fp = Number(actor.system?.status?.fatePoints?.value ?? 0);
-    await actor.update({ "system.status.fatePoints.value": fp - 1 });
+    await actor.update({ "system.status.fatePoints.value": Math.max(0, fateValue(actor) - 1) });
   }
   const insightBefore = state.run.insight;
   state.run = clone(last.snap.run);
